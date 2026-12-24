@@ -1,6 +1,6 @@
 // Menjawab pertanyaan utama halaman ini: kapan hujan turun?
 
-import { clock, isSnow, isThunder, millimeters } from "./format.js";
+import { clock, isSnow, twoDigits } from "./format.js";
 
 export const WET = 0.2; // mm per jam. Di bawah ini lebih mirip titik air daripada hujan.
 const LIKELY = 60; // persen. Di bawah ini kalimatnya memakai "mungkin".
@@ -33,7 +33,7 @@ export function describeRain(hours, { nowHour = null, rainingNow = false } = {})
   const isToday = nowHour !== null;
   const from = isToday ? Math.floor(nowHour) : 0;
   const windows = rainWindows(hours, from);
-  if (windows.length === 0) return describeDry(hours, from, isToday, rainingNow);
+  if (windows.length === 0) return describeDry(isToday, rainingNow);
 
   const heaviest = Math.max(...windows.map((window) => window.total));
   const main = windows.filter((window) => window.total >= heaviest * MINOR);
@@ -46,10 +46,9 @@ export function describeRain(hours, { nowHour = null, rainingNow = false } = {})
     hours.slice(start, end).map((data, i) => ({ ...data, hour: start + i })),
   );
   const peak = wet.reduce((best, hour) => (hour.rain > best.rain ? hour : best));
-  const chance = Math.max(...told.map((window) => window.chance));
   const context = {
-    noun: wet.filter((hour) => isSnow(hour.code)).length > wet.length / 2 ? "Salju" : "Hujan",
-    sure: chance >= LIKELY,
+    noun: wet.filter((hour) => isSnow(hour.code)).length > wet.length / 2 ? "salju" : "hujan",
+    sure: Math.max(...told.map((window) => window.chance)) >= LIKELY,
     allDay: wet.length >= ALL_DAY,
     rainingNow,
   };
@@ -57,25 +56,12 @@ export function describeRain(hours, { nowHour = null, rainingNow = false } = {})
   return {
     wet: true,
     peakHour: peak.hour,
-    headline: current ? currentHeadline(current, context) : headline(main, context),
+    headline: current ? currentHeadline(current, later, context) : headline(main, context),
     short: shortLabel(told, current, context),
-    detail: [
-      current && later.length > 0
-        ? `Setelah itu ${context.noun.toLowerCase()} lagi ${later.map(range).join(", lalu ")}.`
-        : "",
-      `Paling deras sekitar pukul ${clock(peak.hour)}, ${millimeters(peak.rain)} dalam satu jam.`,
-      `Peluangnya ${chance}%.`,
-      wet.some((hour) => isThunder(hour.code)) ? "Ada potensi petir." : "",
-      told.length < windows.length && !context.allDay ? "Di luar jam itu masih bisa gerimis." : "",
-    ]
-      .filter(Boolean)
-      .join(" "),
   };
 }
 
-function describeDry(hours, from, isToday, rainingNow) {
-  const chance = Math.max(...hours.slice(from).map((hour) => hour.chance));
-  const at = hours.findIndex((hour, i) => i >= from && hour.chance === chance);
+function describeDry(isToday, rainingNow) {
   let text = isToday ? "Tidak ada hujan sampai tengah malam." : "Kering seharian.";
   if (rainingNow) text = "Sedang gerimis, diperkirakan segera reda.";
   return {
@@ -83,24 +69,32 @@ function describeDry(hours, from, isToday, rainingNow) {
     peakHour: null,
     headline: text,
     short: rainingNow ? "gerimis" : "kering",
-    detail:
-      chance >= 20 ? `Peluang hujan paling tinggi ${chance}%, sekitar pukul ${clock(at)}.` : "",
   };
 }
 
-function currentHeadline({ end }, { noun, rainingNow }) {
+function currentHeadline({ end }, later, { noun, rainingNow }) {
+  const falling = noun === "salju" ? "Sedang turun salju" : "Sedang hujan";
+  if (later.length > 0) {
+    // Hujan berikutnya wajib ikut disebut, apalagi kalau lebih besar dari yang sekarang.
+    const now = rainingNow ? falling : `${capitalize(noun)} bisa turun`;
+    const next = later.length > 1 ? "beberapa kali lagi" : `lagi ${range(later[0])}`;
+    return `${now} sampai pukul ${clock(end)}, lalu ${next}.`;
+  }
   const until = end === 24 ? "tengah malam" : `pukul ${clock(end)}`;
-  if (!rainingNow) return `${noun} bisa turun kapan saja sampai ${until}.`;
-  const now = noun === "Salju" ? "Sedang turun salju" : "Sedang hujan";
-  if (end === 24) return `${now}, mungkin sampai tengah malam.`;
-  return `${now}, diperkirakan reda sekitar ${until}.`;
+  if (!rainingNow) return `${capitalize(noun)} bisa turun kapan saja sampai ${until}.`;
+  if (end === 24) return `${falling}, mungkin sampai tengah malam.`;
+  return `${falling}, diperkirakan reda sekitar ${until}.`;
 }
 
 function headline(windows, { noun, sure, allDay }) {
-  if (allDay) return `${noun} turun hampir sepanjang hari.`;
-  const opening = sure ? `${noun} diperkirakan turun` : `Mungkin ${noun.toLowerCase()}`;
-  if (windows.length > 2) return `${opening} beberapa kali.`;
-  return `${opening} ${windows.map(range).join(", lalu ")}.`;
+  if (allDay) return `${capitalize(noun)} turun hampir sepanjang hari.`;
+  if (windows.length === 2) {
+    // Dua rentang sudah panjang, jadi pembukanya dipendekkan.
+    const opening = sure ? capitalize(noun) : `Mungkin ${noun}`;
+    return `${opening} ${windows.map(range).join(", lalu ")}.`;
+  }
+  const opening = sure ? `${capitalize(noun)} diperkirakan turun` : `Mungkin ${noun}`;
+  return `${opening} ${windows.length > 2 ? "beberapa kali" : range(windows[0])}.`;
 }
 
 function range({ start, end }) {
@@ -109,15 +103,19 @@ function range({ start, end }) {
   return `pukul ${clock(start)} sampai ${end === 24 ? "tengah malam" : clock(end)}`;
 }
 
-/** Versi pendek untuk baris yang tertutup dan daftar kota tersimpan. */
+/** Versi pendek untuk pilihan hari dan daftar kota tersimpan. */
 function shortLabel(windows, current, { noun, sure, allDay }) {
-  const opening = sure ? noun.toLowerCase() : `mungkin ${noun.toLowerCase()}`;
+  const opening = sure ? noun : `mungkin ${noun}`;
   if (allDay) return `${opening} hampir seharian`;
   if (windows.length > 2) return `${opening} beberapa kali`;
+  // Dua rentang ditulis tanpa menit supaya tetap muat: "hujan 04–06 dan 14–16".
+  const at = windows.length === 1 ? clock : twoDigits;
   const times = windows.map((window) => {
-    if (window === current) return `sampai ${clock(window.end)}`;
-    if (window.end - window.start === 1) return `sekitar ${clock(window.start)}`;
-    return `${clock(window.start)}–${clock(window.end)}`;
+    if (window === current) return `sampai ${at(window.end)}`;
+    if (window.end - window.start === 1) return `sekitar ${at(window.start)}`;
+    return `${at(window.start)}–${at(window.end)}`;
   });
-  return `${opening} ${times.join(", ")}`;
+  return `${opening} ${times.join(" dan ")}`;
 }
+
+const capitalize = (word) => word[0].toUpperCase() + word.slice(1);

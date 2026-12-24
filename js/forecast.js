@@ -3,6 +3,9 @@
 
 const HOURS = 24;
 const HALF_HOUR = 30 * 60_000;
+const FIRST_WET_CODE = 51;
+const LIGHT_RAIN = 61;
+const OVERCAST = 3;
 const DRIZZLE = 0.1; // mm dalam 15 menit. Di bawah ini belum pantas disebut hujan.
 
 /**
@@ -20,14 +23,15 @@ export function parseForecast(json, at = Date.now()) {
     today,
     now: {
       hour: decimalHour(localNow),
-      time: current.time,
       temp: current.temperature_2m,
       feels: current.apparent_temperature,
-      humidity: current.relative_humidity_2m,
       wind: current.wind_speed_10m,
       windFrom: current.wind_direction_10m,
       code: current.weather_code,
-      // Pengamatan yang sudah lama tidak bisa dipakai untuk bilang "sedang hujan".
+      cloud: current.cloud_cover,
+      // Pengamatan yang sudah lama tidak bisa dipakai untuk bilang "sedang hujan",
+      // dan prakiraan jam ini lebih tepat daripada suhu dua jam lalu.
+      fresh: at - measuredAt < HALF_HOUR,
       raining: at - measuredAt < HALF_HOUR && isRaining(current),
     },
     days: daily.time.slice(firstDay, firstDay + 7).map((date, i) => {
@@ -43,7 +47,6 @@ export function parseForecast(json, at = Date.now()) {
           daily.daylight_duration[index],
         ),
         hours: readHours(hourly, date),
-        temps: readTemps(hourly, date),
       };
     }),
   };
@@ -65,7 +68,8 @@ export function readHours(hourly, date) {
       feels: hourly.apparent_temperature?.[i] ?? null,
       wind: hourly.wind_speed_10m?.[i] ?? null,
       windFrom: hourly.wind_direction_10m?.[i] ?? null,
-      code: hourly.weather_code?.[i] ?? null,
+      cloud: hourly.cloud_cover?.[i] ?? null,
+      code: hourCode(hourly, i),
       // Hujan di API dijumlahkan dari satu jam SEBELUMNYA. Jadi hujan untuk
       // rentang 14.00-15.00 tersimpan di baris 15.00.
       rain: hourly.precipitation[i + 1] ?? 0,
@@ -74,12 +78,15 @@ export function readHours(hourly, date) {
   });
 }
 
-/** 25 titik suhu, supaya garisnya menyambung sampai pukul 24.00. */
-function readTemps(hourly, date) {
-  const first = hourly.time.indexOf(`${date}T00:00`);
-  const temps = hourly.temperature_2m.slice(first, first + HOURS + 1);
-  while (temps.length < HOURS + 1) temps.push(temps.at(-1));
-  return temps;
+/**
+ * Kode cuaca untuk satu rentang jam. Kode hujan mengikuti baris berikutnya,
+ * sama seperti jumlah hujannya, supaya ikon dan angkanya tidak bertentangan.
+ */
+function hourCode({ weather_code: codes, precipitation }, i) {
+  const next = codes[i + 1] ?? codes[i];
+  if (next >= FIRST_WET_CODE) return next;
+  if ((precipitation[i + 1] ?? 0) >= 0.2) return LIGHT_RAIN;
+  return codes[i] >= FIRST_WET_CODE ? OVERCAST : codes[i];
 }
 
 function daylight(date, sunrise, sunset, seconds) {

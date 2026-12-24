@@ -1,7 +1,7 @@
 // Fungsi kecil untuk mengubah angka dan kode dari API menjadi tulisan Indonesia.
 
-const longDate = new Intl.DateTimeFormat("id-ID", {
-  weekday: "long",
+const weekday = new Intl.DateTimeFormat("id-ID", { weekday: "long", timeZone: "UTC" });
+const shortDate = new Intl.DateTimeFormat("id-ID", {
   day: "numeric",
   month: "short",
   timeZone: "UTC",
@@ -12,29 +12,23 @@ const countryNames = new Intl.DisplayNames("id-ID", { type: "region" });
 export const degrees = (value) => `${Math.round(value)}°`;
 export const millimeters = (value) => `${decimal.format(value)} mm`;
 
-export function clock(hour) {
-  return `${String(hour).padStart(2, "0")}.00`;
-}
-
-/** "2026-12-25T09:45" menjadi "09.45". */
-export function clockFromIso(iso) {
-  return iso.slice(11, 16).replace(":", ".");
-}
+export const twoDigits = (value) => String(value).padStart(2, "0");
+export const clock = (hour) => `${twoDigits(hour)}.00`;
 
 /** 17.75 menjadi "17.45". */
 export function clockFromHour(hour) {
   const minutes = Math.round(hour * 60);
-  const pad = (value) => String(value).padStart(2, "0");
-  return `${pad(Math.floor(minutes / 60))}.${pad(minutes % 60)}`;
+  return `${twoDigits(Math.floor(minutes / 60))}.${twoDigits(minutes % 60)}`;
 }
 
 /** Nama hari relatif terhadap `today`. Keduanya berformat "YYYY-MM-DD". */
 export function dayName(date, today) {
   const distance = (Date.parse(date) - Date.parse(today)) / 86_400_000;
-  const full = longDate.format(new Date(date)).replace(",", "");
-  if (distance === 0) return { main: "Hari ini", extra: full };
-  if (distance === 1) return { main: "Besok", extra: full };
-  return { main: full, extra: "" };
+  const at = new Date(date);
+  return {
+    name: ["Hari ini", "Besok"][distance] ?? weekday.format(at),
+    date: shortDate.format(at),
+  };
 }
 
 const WIND_NAMES = [
@@ -51,6 +45,12 @@ const WIND_NAMES = [
 /** Arah asal angin. 0 derajat berarti angin datang dari utara. */
 export function windName(direction) {
   return WIND_NAMES[Math.round(direction / 45) % 8];
+}
+
+/** Dua potong kalimat, karena di HP ditulis dua baris. */
+export function windText(speed, direction) {
+  if (speed < 1.5) return ["Hampir", "tanpa angin"];
+  return [`Angin ${Math.round(speed)} km/j`, `dari ${windName(direction)}`];
 }
 
 // Kode cuaca WMO yang dipakai Open-Meteo.
@@ -88,7 +88,6 @@ const WEATHER_NAMES = {
 
 export const weatherName = (code) => WEATHER_NAMES[code] ?? "Cuaca tidak dikenal";
 export const isSnow = (code) => (code >= 71 && code <= 77) || code === 85 || code === 86;
-export const isThunder = (code) => code >= 95;
 
 /**
  * Keterangan wilayah di bawah nama kota. Negara hanya ditulis kalau di luar
@@ -96,7 +95,8 @@ export const isThunder = (code) => code >= 95;
  */
 export function regionLabel({ name, region, country }) {
   const parts = [];
-  if (region && region !== name) parts.push(region);
+  const short = region?.replace(/^(Provinsi|Daerah Tingkat I) /, "");
+  if (short && short !== name) parts.push(short);
   if (country && country !== "ID") parts.push(countryNames.of(country));
   return parts.join(", ");
 }

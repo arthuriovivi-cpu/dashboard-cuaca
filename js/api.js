@@ -21,7 +21,7 @@ export class ApiError extends Error {
 /** Mengembalikan { json, savedAt, stale }. `stale` berarti data lama karena gagal memuat. */
 export async function getForecast({ lat, lon }, { signal, force = false } = {}) {
   const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
-  const cache = read("cache", {});
+  const cache = read("cache-2", {});
   const saved = cache[key];
   if (!force && saved && Date.now() - saved.savedAt < FRESH) {
     return { ...saved, stale: false };
@@ -33,9 +33,9 @@ export async function getForecast({ lat, lon }, { signal, force = false } = {}) 
     timezone: "auto",
     forecast_days: 8, // hari ke-8 dibutuhkan untuk jam terakhir hari ke-7
     current:
-      "temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m",
+      "temperature_2m,apparent_temperature,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m",
     hourly:
-      "temperature_2m,apparent_temperature,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m",
+      "temperature_2m,apparent_temperature,precipitation,precipitation_probability,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m",
     daily: "temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration",
   });
 
@@ -43,7 +43,7 @@ export async function getForecast({ lat, lon }, { signal, force = false } = {}) 
     const json = await request(`${FORECAST_URL}?${params}`, signal);
     const entry = { json, savedAt: Date.now() };
     cache[key] = entry;
-    write("cache", newestOnly(cache));
+    write("cache-2", newestOnly(cache));
     return { ...entry, stale: false };
   } catch (error) {
     const usable = saved && Date.now() - saved.savedAt < MAX_STALE;

@@ -6,13 +6,13 @@
     <title>Kapan Hujan</title>
     <meta
       name="description"
-      content="Jam berapa hujan turun hari ini dan enam hari ke depan, untuk kota mana pun."
+      content="Lihat jam berapa hujan turun di kotamu, kapan aman menjemur baju, dan kapan perlu jas hujan."
     />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link
       rel="preload"
-      href="fonts/georama-latin-wdth.woff2"
+      href="fonts/plus-jakarta-sans-latin.woff2"
       as="font"
       type="font/woff2"
       crossorigin
@@ -21,56 +21,96 @@
     <script type="module" src="js/app.js"></script>
   </head>
   <body>
-    <header class="top">
-      <p class="brand">Kapan Hujan</p>
-      <form id="cari" class="search" role="search">
-        <label class="sr-only" for="kata-kunci">Cari kota</label>
-        <input
-          id="kata-kunci"
-          type="text"
-          role="combobox"
-          aria-expanded="false"
-          aria-controls="saran"
-          aria-autocomplete="list"
-          autocomplete="off"
-          autocapitalize="words"
-          spellcheck="false"
-          placeholder="Cari kota, misalnya Malang"
-        />
-        <ul id="saran" class="results" role="listbox" aria-label="Saran kota" hidden></ul>
-        <p id="status-cari" class="search-status" role="status"></p>
-      </form>
-      <button id="lokasi" class="button" type="button">Pakai lokasi saya</button>
-    </header>
+    <div id="panggung" class="stage">
+      <canvas id="pemandangan" aria-hidden="true"></canvas>
 
-    <nav id="tersimpan" class="saved" aria-label="Kota tersimpan" hidden></nav>
+      <header class="top wrap">
+        <p class="brand"><img src="favicon.svg" alt="" width="32" height="32" />Kapan Hujan</p>
+        <form id="cari" class="search" role="search">
+          <label class="sr-only" for="kata-kunci">Cari kota</label>
+          <input
+            id="kata-kunci"
+            type="text"
+            role="combobox"
+            aria-expanded="false"
+            aria-controls="saran"
+            aria-autocomplete="list"
+            autocomplete="off"
+            autocapitalize="words"
+            spellcheck="false"
+            placeholder="Cari kota"
+          />
+          <div id="saran" class="results" role="listbox" aria-label="Pilihan kota" hidden></div>
+          <p id="status-cari" class="search-status" role="status"></p>
+        </form>
+        <button id="lokasi" class="locate" type="button"><span>Lokasi saya</span></button>
+      </header>
 
-    <main id="isi">
-      <section class="place">
-        <h1><span id="nama-kota"></span> <span id="wilayah" class="region"></span></h1>
-        <p id="sekarang" class="now"></p>
-        <button id="simpan" class="button" type="button" hidden>Simpan kota</button>
+      <main class="wrap now">
+        <div class="place">
+          <h1><span id="nama-kota"></span> <span id="wilayah" class="region"></span></h1>
+          <button id="simpan" class="save" type="button" aria-pressed="false" hidden></button>
+        </div>
+
+        <div id="kini" hidden>
+          <div class="reading">
+            <p id="suhu" class="temp"></p>
+            <div id="ikon-kini" class="now-icon"></div>
+            <div>
+              <p id="langit" class="sky-name"></p>
+              <p id="waktu" class="when"></p>
+            </div>
+          </div>
+          <p id="jawaban" class="answer"></p>
+          <ul id="rincian" class="facts"></ul>
+        </div>
+
         <p id="kabar" class="notice" role="status"></p>
         <!-- Dihapus oleh js/app.js. Kalau tetap terlihat, berarti skripnya tidak jalan. -->
         <p id="belum-jalan" class="not-running">
           Halaman ini perlu dibuka lewat server, bukan klik dua kali. Di VS Code, klik
           <strong>Go Live</strong> di pojok kanan bawah.
         </p>
+
+        <p id="petunjuk" class="hint" hidden>Geser langitnya untuk memutar waktu</p>
+      </main>
+    </div>
+
+    <div id="lembar" class="sheet">
+      <section class="wrap" aria-labelledby="judul-jam">
+        <div class="section-head">
+          <h2 id="judul-jam">Per jam</h2>
+          <button id="kembali" class="link" type="button" hidden>Kembali ke sekarang</button>
+          <button id="putar" class="play" type="button"></button>
+        </div>
+        <fieldset id="jam" class="track hours">
+          <legend class="sr-only">Pilih jam</legend>
+        </fieldset>
       </section>
 
-      <ol id="hari" class="days" aria-label="Prakiraan tujuh hari"></ol>
-    </main>
+      <section class="wrap" aria-labelledby="judul-hari">
+        <h2 id="judul-hari">Tujuh hari ke depan</h2>
+        <fieldset id="hari" class="track days">
+          <legend class="sr-only">Pilih hari</legend>
+        </fieldset>
+      </section>
 
-    <footer class="foot">
-      <p>
-        Data cuaca dari <a href="https://open-meteo.com/">Open-Meteo.com</a>, lisensi
-        <a href="https://creativecommons.org/licenses/by/4.0/deed.id">CC BY 4.0</a>. Nama tempat
-        dari <a href="https://www.geonames.org/">GeoNames</a>.
-      </p>
-      <p>
-        Prakiraan bisa meleset. Untuk peringatan dini cuaca di Indonesia, lihat
-        <a href="https://www.bmkg.go.id/">BMKG</a>.
-      </p>
-    </footer>
+      <section class="wrap" aria-labelledby="judul-saran">
+        <h2 id="judul-saran"></h2>
+        <dl id="saran-harian" class="tips"></dl>
+      </section>
+
+      <footer class="wrap foot">
+        <p>
+          Data cuaca dari <a href="https://open-meteo.com/">Open-Meteo.com</a>, lisensi
+          <a href="https://creativecommons.org/licenses/by/4.0/deed.id">CC BY 4.0</a>. Nama tempat
+          dari <a href="https://www.geonames.org/">GeoNames</a>.
+        </p>
+        <p>
+          Prakiraan bisa meleset. Untuk peringatan dini cuaca di Indonesia, lihat
+          <a href="https://www.bmkg.go.id/">BMKG</a>.
+        </p>
+      </footer>
+    </div>
   </body>
 </html>
